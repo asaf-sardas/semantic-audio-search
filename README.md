@@ -103,33 +103,52 @@ Services currently defined in `docker-compose.yml`:
 
 - `backend` on `http://localhost:8000`
 - `transcription_worker`
+- `embedding_worker`
 - `rabbitmq` and management UI on `http://localhost:15672`
-
-Note: `embedding_worker` exists in the repository but is not yet wired into `docker-compose.yml`.
 
 ---
 
 ## Local Development
 
+Dependencies are managed with [uv](https://docs.astral.sh/uv/). Each service (`backend`, `transcription_worker`, `embedding_worker`) is its own uv project with a `pyproject.toml` and a committed `uv.lock`, and targets Python 3.12 (`.python-version`).
+
+Install uv once: `pip install uv` or see the [install docs](https://docs.astral.sh/uv/getting-started/installation/).
+
 ### Backend
 
 ```bash
 cd backend
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-uvicorn app:app --reload
+uv sync
+uv run uvicorn app:app --reload
 ```
 
 ### Transcription Worker
 
 ```bash
 cd transcription_worker
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-python main.py
+uv sync
+uv run python main.py
 ```
+
+`torch` is pinned to the CPU-only PyTorch index in `pyproject.toml`, so no CUDA wheels are downloaded.
+
+### Embedding Worker
+
+```bash
+cd embedding_worker
+uv sync
+uv run python main.py
+```
+
+### Managing dependencies
+
+```bash
+uv add <package>       # add a dependency (updates pyproject.toml + uv.lock)
+uv remove <package>    # remove a dependency
+uv lock --upgrade      # upgrade all locked versions
+```
+
+Commit both `pyproject.toml` and `uv.lock`. The Dockerfiles install with `uv sync --locked`, so the build fails if the lockfile is out of date.
 
 ---
 
@@ -154,7 +173,9 @@ semantic-audio-search/
 │   ├── services/
 │   ├── models/
 │   ├── schemas/
-│   └── app.py
+│   ├── app.py
+│   ├── pyproject.toml
+│   └── uv.lock
 ├── transcription_worker/
 │   ├── extractors/
 │   └── main.py
