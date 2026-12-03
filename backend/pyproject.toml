@@ -13,5 +13,23 @@ dependencies = [
     "python-dotenv==1.2.2",
     "sqlalchemy==2.0.48",
     "uvicorn[standard]==0.42.0",
-    "yt-dlp==2026.3.17",
+    "yt-dlp==2026.11.23",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "testcontainers[postgres]>=4.15.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-m 'not semantic'"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "integration: needs Docker (starts a throwaway Postgres + pgvector container)",
+    "semantic: search-quality tests that call the real OpenAI API (run with -m semantic)",
 ]

@@ -19,7 +19,17 @@ ROUTING_KEY = "video.transcribe"
 NEXT_QUEUE_NAME = "embedding_queue"
 NEXT_ROUTING_KEY = "video.embedding"
 
-model = whisper.load_model("base")
+_model = None
+
+
+def get_model():
+    """Load the Whisper model once, on first use (not at import, so tests can import this module)."""
+    global _model
+    if _model is None:
+        model_name = os.getenv("WHISPER_MODEL", "small")
+        print(f"[*] Loading Whisper model '{model_name}'...")
+        _model = whisper.load_model(model_name)
+    return _model
 
 
 def transcribe(message: dict) -> dict:
@@ -30,7 +40,7 @@ def transcribe(message: dict) -> dict:
         path = extractor.download_and_extract(message["url"], tmpdir)
 
         update_status_in_db(video_id=message["id"], new_status="transcribing")
-        result = whisper.transcribe(model=model, audio=path)
+        result = whisper.transcribe(model=get_model(), audio=path)
 
     segments = [
         {"start": segment["start"], "end": segment["end"], "text": segment["text"].strip()}
@@ -86,6 +96,7 @@ def on_message(ch: BlockingChannel, method: Basic.Deliver, properties: BasicProp
 
 def main():
     load_dotenv()
+    get_model()  # load before consuming, so the first job doesn't wait for it
     connection = pika.BlockingConnection(pika.URLParameters(os.environ["RABBITMQ_URL"]))
     channel = connection.channel()
 

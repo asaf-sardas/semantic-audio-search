@@ -10,3 +10,16 @@ dependencies = [
     "python-dotenv==1.2.2",
     "requests==2.33.1",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "testcontainers[postgres]>=4.15.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = [
+    "integration: needs Docker (starts a throwaway Postgres + pgvector container)",
+]
