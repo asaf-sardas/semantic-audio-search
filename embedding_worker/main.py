@@ -40,6 +40,7 @@ class EmbeddingWorker:
 
     def process_message(self, ch: BlockingChannel, method: Basic.Deliver, properties: BasicProperties, body: bytes):
 
+        content_id = None
         try:
             message = json.loads(body.decode("utf-8"))
             content_id = message["id"]
@@ -61,8 +62,15 @@ class EmbeddingWorker:
             print(f"[V] Successfully finished video {content_id}")
 
         except Exception as e:
-            print(f"[X] Error processing message: {e}")
-            ch.basic_nack(delivery_tag=method.delivery_tag, requeue=True)
+            # Don't requeue: a message that fails once (bad payload, API error, DB error) would
+            # otherwise loop forever. Mark it failed so the user can resubmit it via /process.
+            print(f"[X] Error processing {content_id}: {e}")
+            if content_id:
+                try:
+                    update_status_in_db(video_id=content_id, new_status="failed")
+                except Exception as status_error:
+                    print(f"[!] Could not mark {content_id} as failed: {status_error}")
+            ch.basic_nack(delivery_tag=method.delivery_tag, requeue=False)
 
     def start(self):
         channel = self.setup_rabbitmq()

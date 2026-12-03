@@ -18,8 +18,11 @@ class OpenAIProvider(EmbeddingProvider):
     def generate_embeddings(self,chunks:list) ->list:
         if not chunks:
             return []
-        texts = [chunk["text"] for chunk in chunks]
-        response = self.client.embeddings.create(input=texts, model=self.model)
-        for i, chunk in enumerate(chunks):
-            chunk["embedding"] = response.data[i].embedding
+        # Batch to stay well under the API's per-request input limits on long videos.
+        batch_size = 100
+        for start in range(0, len(chunks), batch_size):
+            batch = chunks[start:start + batch_size]
+            response = self.client.embeddings.create(input=[chunk["text"] for chunk in batch], model=self.model)
+            for chunk, item in zip(batch, response.data):
+                chunk["embedding"] = item.embedding
         return chunks

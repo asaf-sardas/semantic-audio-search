@@ -1,0 +1,35 @@
+[project]
+name = "backend"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "bcrypt==5.0.0",
+    "email-validator==2.3.0",
+    "fastapi==0.135.2",
+    "openai==2.31.0",
+    "pika==1.3.2",
+    "psycopg2-binary==2.9.11",
+    "pydantic==2.12.5",
+    "python-dotenv==1.2.2",
+    "sqlalchemy==2.0.48",
+    "uvicorn[standard]==0.42.0",
+    "yt-dlp==2026.11.23",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "testcontainers[postgres]>=4.15.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-m 'not semantic'"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "integration: needs Docker (starts a throwaway Postgres + pgvector container)",
+    "semantic: search-quality tests that call the real OpenAI API (run with -m semantic)",
+]

@@ -1,0 +1,109 @@
+{
+  "title": "How cities can survive extreme heat (synthetic talk for search-quality tests)",
+  "sections": [
+    {
+      "topic": "intro_phoenix",
+      "sentences": [
+        "Good evening everyone, thank you for having me.",
+        "In July of 2023 I was living in Phoenix, Arizona.",
+        "For thirty one days in a row the temperature never dropped below forty three degrees during the day.",
+        "My neighbor, an eighty year old man named Walter, lived alone two houses down from me.",
+        "His air conditioner broke on a Saturday, and the repair company could not come until Wednesday.",
+        "By Tuesday he was in the emergency room with heat stroke.",
+        "He survived, but that week changed how I think about cities.",
+        "Tonight I want to talk about why our cities are getting so hot, and what we can actually do about it."
+      ]
+    },
+    {
+      "topic": "heat_island",
+      "sentences": [
+        "Let's start with a strange fact.",
+        "On a summer afternoon, downtown can be seven or eight degrees hotter than the farmland just outside the city.",
+        "Scientists call this the urban heat island effect.",
+        "Asphalt, concrete and dark rooftops soak up sunlight all day and release that heat slowly through the night.",
+        "Cars, air conditioners and factories add their own waste heat on top of that.",
+        "And because buildings block the wind, the hot air just sits in the streets.",
+        "So the city doesn't cool down at night, and the human body never gets a chance to recover."
+      ]
+    },
+    {
+      "topic": "cool_roofs",
+      "sentences": [
+        "One of the cheapest fixes is literally a bucket of paint.",
+        "A normal dark roof reflects maybe five to ten percent of the sunlight that hits it.",
+        "A roof coated with a white reflective layer can bounce back seventy or eighty percent.",
+        "In Ahmedabad, India, they painted the roofs of thousands of homes in poor neighborhoods.",
+        "Families told researchers their homes were up to five degrees cooler inside.",
+        "Los Angeles went even further and started coating whole streets with a light grey sealant.",
+        "The road surface temperature dropped by around ten degrees on sunny days."
+      ]
+    },
+    {
+      "topic": "trees_shade",
+      "sentences": [
+        "Now my favorite tool, and it's a very old one: trees.",
+        "A single mature tree can cool the air around it like ten air conditioners running all day.",
+        "Part of that is shade, and part of it is that leaves release water vapor, which cools the air as it evaporates.",
+        "Medellín in Colombia built what they call green corridors, thirty streets and waterways planted with trees and gardens.",
+        "In those corridors the temperature fell by about two degrees within three years.",
+        "But trees take time, so you have to plant them twenty years before you need them.",
+        "And you have to plant them where people walk, at bus stops and schoolyards, not only in rich neighborhoods."
+      ]
+    },
+    {
+      "topic": "water_misting",
+      "sentences": [
+        "Water is the other natural air conditioner.",
+        "Cities in Spain have used fountains and narrow shaded courtyards for centuries.",
+        "Today you see misting systems that spray a very fine fog over public squares and train platforms.",
+        "The tiny droplets evaporate before they even reach your skin, and the air around you drops several degrees.",
+        "Paris turned some school playgrounds from asphalt into gardens with water features, and opens them to the public on weekends.",
+        "The catch is that water is precious in a heat wave, so these systems need to be efficient and recycled."
+      ]
+    },
+    {
+      "topic": "building_design",
+      "sentences": [
+        "Then there is the question of how we build our homes.",
+        "A lot of modern apartments are glass boxes that trap heat like a greenhouse.",
+        "Traditional buildings in hot places did the opposite: thick stone walls, small windows and high ceilings.",
+        "Thick walls absorb heat during the day and release it at night when you can open the windows.",
+        "Engineers call this thermal mass, and combined with cross ventilation it can keep a home comfortable without any machine.",
+        "External shutters and awnings matter too, because blocking the sun before it hits the glass is much more effective than curtains inside."
+      ]
+    },
+    {
+      "topic": "public_health",
+      "sentences": [
+        "Remember Walter, my neighbor.",
+        "Most people who die in heat waves die alone at home, and most of them are elderly or sick.",
+        "So a heat plan is not only about infrastructure, it is about people checking on people.",
+        "After a deadly heat wave in 2003, France created a register of vulnerable people living alone.",
+        "During a heat alert, city staff and volunteers phone every person on that list, every single day.",
+        "Many cities now open cooling centers, libraries and community halls with air conditioning where anyone can sit for free.",
+        "And the warnings have to reach people in their own language, through radio, text messages and doctors."
+      ]
+    },
+    {
+      "topic": "funding",
+      "sentences": [
+        "At this point someone always asks me: who is going to pay for all of this?",
+        "Here is the surprising part: most of these measures pay for themselves.",
+        "Fewer hospital admissions, lower electricity bills and fewer days when workers cannot work outside all save money.",
+        "Some cities issue green bonds, borrowing money specifically for climate projects and paying it back from the savings.",
+        "Others require new buildings to include reflective roofs or a minimum number of trees as part of the building permit.",
+        "And federal climate programs and development banks now offer grants specifically for heat adaptation."
+      ]
+    },
+    {
+      "topic": "conclusion",
+      "sentences": [
+        "So let me leave you with three things you can do this summer.",
+        "First, find out if your city has a heat action plan, and if it doesn't, ask your council member why not.",
+        "Second, know your neighbors, especially the ones who live alone.",
+        "And third, plant a tree, because the best time to plant one was twenty years ago, and the second best time is today.",
+        "Thank you."
+      ]
+    }
+  ]
+}

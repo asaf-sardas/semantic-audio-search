@@ -1,0 +1,24 @@
+{
+  "comment": "Paraphrased on purpose: questions avoid the transcript's exact wording, like real users would.",
+  "on_topic": [
+    {"question": "What happened to the old man next door when his AC stopped working?", "topic": "intro_phoenix"},
+    {"question": "Why is it warmer downtown than in the countryside?", "topic": "heat_island"},
+    {"question": "Does making rooftops lighter in color actually help?", "topic": "cool_roofs"},
+    {"question": "What did they do with the roads in LA?", "topic": "cool_roofs"},
+    {"question": "How much can greenery lower the temperature in a city?", "topic": "trees_shade"},
+    {"question": "What did the Colombian city do with its streets and rivers?", "topic": "trees_shade"},
+    {"question": "Spraying fine water in public places to cool people", "topic": "water_misting"},
+    {"question": "How did old houses in warm climates stay cool without electricity?", "topic": "building_design"},
+    {"question": "Why are thick walls good in hot weather?", "topic": "building_design"},
+    {"question": "How do authorities make sure elderly people living by themselves are okay?", "topic": "public_health"},
+    {"question": "Where can people go to escape the heat for free?", "topic": "public_health"},
+    {"question": "How can a city afford these projects?", "topic": "funding"},
+    {"question": "What should I personally do this summer?", "topic": "conclusion"}
+  ],
+  "off_topic": [
+    "What is the best recipe for chocolate chip cookies?",
+    "How do I change a flat tire on my car?",
+    "Who won the football world cup final?",
+    "Explain how blockchain transactions are verified"
+  ]
+}

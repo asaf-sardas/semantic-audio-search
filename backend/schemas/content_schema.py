@@ -20,7 +20,7 @@ class ContentCreate(BaseModel):
     source_type: SourceType
 
 class ContentPreviewResponse(ContentBase):
-    pass
+    id: str = Field(..., min_length=1, max_length=255)
 
 
 
@@ -40,6 +40,10 @@ class ContentRead(ContentBase):
     status: ContentStatus
     created_at: datetime
     last_searched_at: datetime | None = None
+
+
+class ContentStatusUpdate(BaseModel):
+    status: ContentStatus
 
 
 class ContentStatusRead(BaseModel):

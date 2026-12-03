@@ -1,99 +1,122 @@
-import os
-import whisper
-import pika
-from pika.adapters.blocking_connection import BlockingChannel
-from pika.spec import Basic, BasicProperties
+import functools
 import json
+import os
 import tempfile
+import threading
+
+import pika
+import whisper
 from dotenv import load_dotenv
+from pika.adapters.blocking_connection import BlockingChannel, BlockingConnection
+from pika.spec import Basic, BasicProperties
+
 from extractors.audio_extractor_factory import AudioExtractorFactory
 from internal_api import update_status_in_db
 
+EXCHANGE_NAME = "semantic_search_exchange"
+QUEUE_NAME = "transcription_queue"
+ROUTING_KEY = "video.transcribe"
+NEXT_QUEUE_NAME = "embedding_queue"
+NEXT_ROUTING_KEY = "video.embedding"
 
-model = whisper.load_model("base")
+_model = None
 
 
-def callback(ch:BlockingChannel, method:Basic.Deliver, properties:BasicProperties, body:bytes):
-    print(f"[*] Received message for transcription...")
+def get_model():
+    """Load the Whisper model once, on first use (not at import, so tests can import this module)."""
+    global _model
+    if _model is None:
+        model_name = os.getenv("WHISPER_MODEL", "small")
+        print(f"[*] Loading Whisper model '{model_name}'...")
+        _model = whisper.load_model(model_name)
+    return _model
+
+
+def transcribe(message: dict) -> dict:
+    """Download the audio and transcribe it. Runs in a worker thread."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        extractor = AudioExtractorFactory.get_extractor(message["source_type"])
+        update_status_in_db(video_id=message["id"], new_status="extracting_media")
+        path = extractor.download_and_extract(message["url"], tmpdir)
+
+        update_status_in_db(video_id=message["id"], new_status="transcribing")
+        result = whisper.transcribe(model=get_model(), audio=path)
+
+    segments = [
+        {"start": segment["start"], "end": segment["end"], "text": segment["text"].strip()}
+        for segment in result["segments"]
+    ]
+    return {"source_type": message["source_type"], "id": message["id"], "message": segments}
+
+
+def publish_and_ack(ch: BlockingChannel, delivery_tag: int, output: dict):
+    ch.basic_publish(
+        exchange=EXCHANGE_NAME,
+        routing_key=NEXT_ROUTING_KEY,
+        body=json.dumps(output).encode("utf-8"),
+        properties=pika.BasicProperties(
+            content_type="application/json",
+            delivery_mode=pika.DeliveryMode.Persistent,
+        ),
+    )
+    ch.basic_ack(delivery_tag=delivery_tag)
+    print(f"[V] Transcribed {output['id']} ({len(output['message'])} segments), sent to embedding")
+
+
+def handle_job(connection: BlockingConnection, ch: BlockingChannel, delivery_tag: int, body: bytes):
+    """Worker-thread body. Channel operations are handed back to the connection's
+    thread with add_callback_threadsafe, because pika channels are not thread-safe."""
+    content_id = None
     try:
-        message = json.loads(body.decode('utf-8'))
-        with tempfile.TemporaryDirectory() as tmpdir:
-            extractor = AudioExtractorFactory.get_extractor(message["source_type"])
-            update_status_in_db(video_id=message["id"],new_status="extracting_media")
-            path = extractor.download_and_extract(message["url"], tmpdir)
-
-            update_status_in_db(video_id=message["id"],new_status="transcribing")
-            result = whisper.transcribe(model=model,audio=path)
-            segments = []
-            for segment in result["segments"]:
-                segments.append({
-                    "start": segment["start"],
-                    "end": segment["end"],
-                    "text": segment["text"].strip()
-                })
-            output={
-                "source_type":message["source_type"],
-                "id":message["id"],
-                "message":segments
-            }
-            print(output)
-            ch.basic_publish(exchange='semantic_search_exchange',
-                             routing_key='video.embedding',
-                             body=(json.dumps(output)).encode("utf-8"),
-                             properties=pika.BasicProperties(
-                                 content_type='application/json',
-                                 delivery_mode=pika.DeliveryMode.Persistent
-                                )
-                             )
-
-        ch.basic_ack(delivery_tag=method.delivery_tag)
-
+        message = json.loads(body.decode("utf-8"))
+        content_id = message["id"]
+        print(f"[->] Transcribing {content_id}")
+        output = transcribe(message)
+        connection.add_callback_threadsafe(functools.partial(publish_and_ack, ch, delivery_tag, output))
     except Exception as e:
-        print(f"[!] Error processing message: {e}")
-        ch.basic_nack(delivery_tag=method.delivery_tag, requeue=False)
+        print(f"[!] Error processing {content_id}: {e}")
+        if content_id:
+            try:
+                update_status_in_db(video_id=content_id, new_status="failed")
+            except Exception as status_error:
+                print(f"[!] Could not mark {content_id} as failed: {status_error}")
+        connection.add_callback_threadsafe(
+            functools.partial(ch.basic_nack, delivery_tag=delivery_tag, requeue=False)
+        )
+
+
+def on_message(ch: BlockingChannel, method: Basic.Deliver, properties: BasicProperties, body: bytes,
+               connection: BlockingConnection):
+    # Transcription can take much longer than RabbitMQ's heartbeat timeout. Running it in a
+    # thread keeps start_consuming() free to answer heartbeats, so the connection stays open.
+    threading.Thread(
+        target=handle_job, args=(connection, ch, method.delivery_tag, body), daemon=True
+    ).start()
 
 
 def main():
     load_dotenv()
-    rabbitmq_url = os.environ.get("RABBITMQ_URL")
-    connection = pika.BlockingConnection(pika.URLParameters(rabbitmq_url))
+    get_model()  # load before consuming, so the first job doesn't wait for it
+    connection = pika.BlockingConnection(pika.URLParameters(os.environ["RABBITMQ_URL"]))
     channel = connection.channel()
 
-    exchange_name = 'semantic_search_exchange'
-    channel.exchange_declare(
-        exchange=exchange_name,
-        exchange_type='direct',
-        durable=True
-    )
+    channel.exchange_declare(exchange=EXCHANGE_NAME, exchange_type="direct", durable=True)
+    channel.queue_declare(queue=QUEUE_NAME, durable=True)
+    channel.queue_bind(exchange=EXCHANGE_NAME, queue=QUEUE_NAME, routing_key=ROUTING_KEY)
+    channel.queue_declare(queue=NEXT_QUEUE_NAME, durable=True)
+    channel.queue_bind(exchange=EXCHANGE_NAME, queue=NEXT_QUEUE_NAME, routing_key=NEXT_ROUTING_KEY)
 
-    queue_name = 'transcription_queue'
-    channel.queue_declare(queue=queue_name, durable=True)
-
-    routing_key = 'video.transcribe'
-    channel.queue_bind(
-        exchange=exchange_name,
-        queue=queue_name,
-        routing_key=routing_key
-    )
-
+    # One video at a time: the next message is delivered only after this one is acked.
     channel.basic_qos(prefetch_count=1)
-
     channel.basic_consume(
-        queue=queue_name,
-        on_message_callback=callback,
-        auto_ack=False
+        queue=QUEUE_NAME,
+        on_message_callback=functools.partial(on_message, connection=connection),
+        auto_ack=False,
     )
 
-    next_queue_name="embedding_queue"
-    channel.queue_declare(queue=next_queue_name,durable=True)
-    next_routing_key="video.embedding"
-    channel.queue_bind(queue=next_queue_name,
-                       exchange=exchange_name,
-                       routing_key=next_routing_key)
-
-    print(f"[*] Waiting for messages in queue '{queue_name}'... To exit press CTRL+C")
+    print(f"[*] Waiting for messages in queue '{QUEUE_NAME}'... To exit press CTRL+C")
     channel.start_consuming()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()
