@@ -37,6 +37,7 @@ class Content(Base):
      default=ContentStatus.PENDING)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),
      default=func.now())
-    last_searched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), onupdate=func.now())
+    # Set by the search service. No onupdate here: status updates must not count as searches.
+    last_searched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     search_history: Mapped[list["SearchHistory"]] = relationship("SearchHistory", back_populates="content", cascade="all, delete-orphan")
 

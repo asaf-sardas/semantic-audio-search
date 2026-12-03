@@ -8,11 +8,13 @@ from pydantic import BaseModel, ConfigDict, Field
 class TimestampResult(BaseModel):
     start_time: float
     end_time: float
+    text: str = ""
     relevance_score: float
 
 class SearchRequest(BaseModel):
     query: str = Field(..., min_length=3)
-    content_id: str = Field(..., min_length=1, max_length=255) 
+    content_id: str = Field(..., min_length=1, max_length=255)
+    top_k: int = Field(default=5, ge=1, le=20)
 
 class SearchResponse(BaseModel):
     id: uuid.UUID | None = None    

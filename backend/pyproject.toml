@@ -6,6 +6,7 @@ dependencies = [
     "bcrypt==5.0.0",
     "email-validator==2.3.0",
     "fastapi==0.135.2",
+    "openai==2.31.0",
     "pika==1.3.2",
     "psycopg2-binary==2.9.11",
     "pydantic==2.12.5",
