@@ -22,12 +22,12 @@ def get_db():
         db.close()
 
 
-def _sync_enum_values():
+def _sync_enum_values(bind=None):
     """create_all() never changes an enum type that already exists in Postgres, so a status
     added to the code later is missing in an older database. Add any missing labels."""
     from models.content import ContentStatus, SourceType
 
-    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+    with (bind or engine).connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
         for type_name, enum_cls in (("contentstatus", ContentStatus), ("sourcetype", SourceType)):
             for member in enum_cls:
                 # SQLAlchemy stores enum *names* (e.g. 'READY'), not values.

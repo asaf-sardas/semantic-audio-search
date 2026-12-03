@@ -1,0 +1,45 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    name: ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, embedding_worker, transcription_worker]
+    defaults:
+      run:
+        working-directory: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      # Integration tests start a throwaway Postgres + pgvector container (Docker is preinstalled).
+      - run: uv run pytest
+
+  search-quality:
+    name: search quality (real OpenAI embeddings)
+    runs-on: ubuntu-latest
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - if: env.OPENAI_API_KEY != ''
+        run: uv sync --locked
+      - if: env.OPENAI_API_KEY != ''
+        run: uv run pytest -m semantic -s
+      - if: env.OPENAI_API_KEY == ''
+        run: echo "OPENAI_API_KEY secret not set, skipping the search-quality suite"

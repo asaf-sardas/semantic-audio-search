@@ -21,7 +21,9 @@ Client -> FastAPI backend -> RabbitMQ -> transcription_worker -> embedding_queue
 - `transcription_worker`: `yt-dlp + ffmpeg + Whisper`, publishes transcript segments to `embedding_queue`
 - `embedding_worker`: chunks the transcript, embeds it with OpenAI and stores it in pgvector
 - Workers report progress via the backend's internal status endpoint; any error marks the content `failed`
-- Semantic search: pgvector cosine similarity over the content's chunks, returns timestamps and transcript text
+- Semantic search: pgvector cosine similarity over the content's chunks, returns timestamps and transcript text; drops low scores and merges overlapping chunks
+- Live processing status over Server-Sent Events (`/content/{id}/events`)
+- Automated tests for all three services, plus a search-quality suite with real embeddings
 
 ---
 
@@ -45,11 +47,29 @@ Client -> FastAPI backend -> RabbitMQ -> transcription_worker -> embedding_queue
 | `POST` | `/api/v1/content/preview` | Fetch metadata preview before processing |
 | `POST` | `/api/v1/content/process` | Submit content for async processing |
 | `GET` | `/api/v1/content/{id}` | Get content metadata |
-| `GET` | `/api/v1/content/{id}/status` | Get processing status |
+| `GET` | `/api/v1/content/{id}/status` | Get processing status (one-off) |
+| `GET` | `/api/v1/content/{id}/events` | Live status stream (Server-Sent Events) |
 
 Possible statuses in code: `pending`, `extracting_media`, `transcribing`, `generating_vectors`, `ready`, `failed`.
 
-Flow: call `/process`, then poll `/status` until it is `ready`, then search. Calling `/process` again for `failed` content retries it.
+Flow: call `/process`. If the returned status is `ready`, search right away. Otherwise open the `/events` stream and wait for `ready`. Calling `/process` again for `failed` content retries it.
+
+#### Live status with Server-Sent Events
+
+`/events` sends the current status immediately, then every change as the workers report it, and closes after `ready` or `failed`. In the browser:
+
+```js
+const events = new EventSource(`/api/v1/content/${id}/events`);
+events.addEventListener("status", (e) => {
+  const { status } = JSON.parse(e.data);
+  showStatus(status);
+  if (status === "ready" || status === "failed") events.close();
+});
+```
+
+From a terminal: `curl -N http://localhost:8000/api/v1/content/<id>/events`. Each message looks like `event: status` / `data: {"status": "transcribing"}`, plus a `: keep-alive` comment every 15 seconds.
+
+The endpoint is `async`: a waiting client holds no thread, so the server keeps serving other requests. Status changes are passed around in memory, so this works within one backend process. Running several backend instances would need a shared channel (Postgres LISTEN/NOTIFY or a RabbitMQ status queue).
 
 The workers update the status through an internal `PATCH /api/v1/content/{id}/status` endpoint, which needs the `X-Internal-API-Key` header and is hidden from the API docs.
 
@@ -57,6 +77,8 @@ The workers update the status through an internal `PATCH /api/v1/content/{id}/st
 | Method | Endpoint | Description |
 |---|---|---|
 | `POST` | `/api/v1/search/` | Semantic search in one content item. Body: `query`, `content_id`, `top_k` (default 5). Optional `?user_id=` saves the search to history. Returns 409 until the content is `ready`. |
+
+Results below `MIN_RELEVANCE_SCORE` are dropped, so an unrelated question returns an empty list. Overlapping transcript chunks are merged into one result with one time range.
 
 ### Auth
 | Method | Endpoint | Description |
@@ -88,6 +110,8 @@ There is **one** env file: copy `.env.example` to `.env` in the project root and
 | `INTERNAL_API_KEY` | backend, both workers | Shared secret for the internal status endpoint |
 | `OPENAI_API_KEY` | backend, embedding_worker | Query and chunk embeddings |
 | `EMBEDDING_ENGINE` | backend, embedding_worker | `openai` |
+| `MIN_RELEVANCE_SCORE` | backend | Optional, default `0.3`. Minimum cosine similarity for a search result |
+| `WHISPER_MODEL` | transcription_worker | Docker build arg, default `small` (`base` is faster, less accurate) |
 | `RABBITMQ_URL`, `BACKEND_URL` | local runs only | Use `localhost`; compose sets the Docker-internal URLs itself |
 
 ---
@@ -148,6 +172,22 @@ uv lock --upgrade      # upgrade all locked versions
 ```
 
 Commit both `pyproject.toml` and `uv.lock`. The Dockerfiles install with `uv sync --locked`, so the build fails if the lockfile is out of date.
+
+---
+
+## Tests
+
+Each service has its own test suite. Run it from the service folder:
+
+```bash
+cd backend               # or embedding_worker / transcription_worker
+uv run pytest
+```
+
+- **Docker must be running.** The backend and embedding worker tests start a throwaway Postgres + pgvector container. They never touch the database in `.env`.
+- RabbitMQ, YouTube and OpenAI are replaced with fakes, so the default run is fast, free and offline apart from Docker.
+- **Search quality suite** (backend): `uv run pytest -m semantic -s`. It embeds a realistic talk transcript (`backend/tests/fixtures/`) with the real OpenAI model, asks paraphrased and off-topic questions through `/search`, and checks the hit rates. It prints a report per question, needs `OPENAI_API_KEY`, and costs a fraction of a cent.
+- **CI:** `.github/workflows/tests.yml` runs all three suites on every push and pull request. The search-quality job runs only if the repository has an `OPENAI_API_KEY` secret.
 
 ---
 
