@@ -17,9 +17,11 @@ Client -> FastAPI backend -> RabbitMQ -> transcription_worker -> embedding_queue
 ### What is implemented now
 
 - Backend API with content, search, auth, and history routes
-- RabbitMQ integration for async processing
-- `transcription_worker` with `yt-dlp + ffmpeg + Whisper`
-- `embedding_worker` service scaffold (consumer loop exists; processing callback is still TODO)
+- `POST /content/process` reuses content that is already processed and queues new or failed content on RabbitMQ
+- `transcription_worker`: `yt-dlp + ffmpeg + Whisper`, publishes transcript segments to `embedding_queue`
+- `embedding_worker`: chunks the transcript, embeds it with OpenAI and stores it in pgvector
+- Workers report progress via the backend's internal status endpoint; any error marks the content `failed`
+- Semantic search: pgvector cosine similarity over the content's chunks, returns timestamps and transcript text
 
 ---
 
@@ -47,10 +49,14 @@ Client -> FastAPI backend -> RabbitMQ -> transcription_worker -> embedding_queue
 
 Possible statuses in code: `pending`, `extracting_media`, `transcribing`, `generating_vectors`, `ready`, `failed`.
 
+Flow: call `/process`, then poll `/status` until it is `ready`, then search. Calling `/process` again for `failed` content retries it.
+
+The workers update the status through an internal `PATCH /api/v1/content/{id}/status` endpoint, which needs the `X-Internal-API-Key` header and is hidden from the API docs.
+
 ### Search
 | Method | Endpoint | Description |
 |---|---|---|
-| `POST` | `/api/v1/search/` | Run semantic search for content |
+| `POST` | `/api/v1/search/` | Semantic search in one content item. Body: `query`, `content_id`, `top_k` (default 5). Optional `?user_id=` saves the search to history. Returns 409 until the content is `ready`. |
 
 ### Auth
 | Method | Endpoint | Description |
@@ -70,26 +76,19 @@ Possible statuses in code: `pending`, `extracting_media`, `transcribing`, `gener
 
 ## Environment Variables
 
-At minimum, create root `.env` (copy from `.env.example`):
+There is **one** env file: copy `.env.example` to `.env` in the project root and fill it in.
 
-```env
-DATABASE_URL=postgresql://user:password@localhost:5432/semantic_audio
-RABBITMQ_USER=user
-RABBITMQ_PASS=password
-RABBITMQ_URL=amqp://user:password@rabbitmq:5672/
-```
+- `docker compose` reads it and passes each container only the variables it needs.
+- When a service runs locally (`uv run`), python-dotenv finds the root `.env` by searching parent folders.
 
-Worker-local `.env.example` files currently also include:
-
-```env
-INTERNAL_API_KEY=secured_api_key
-```
-
-`transcription_worker` additionally expects:
-
-```env
-BACKEND_URL=http://backend:8000
-```
+| Variable | Used by | Notes |
+|---|---|---|
+| `DATABASE_URL` | backend, embedding_worker | PostgreSQL with pgvector (e.g. Supabase pooler URL) |
+| `RABBITMQ_USER`, `RABBITMQ_PASS` | docker compose | Any values; RabbitMQ creates the user on first start |
+| `INTERNAL_API_KEY` | backend, both workers | Shared secret for the internal status endpoint |
+| `OPENAI_API_KEY` | backend, embedding_worker | Query and chunk embeddings |
+| `EMBEDDING_ENGINE` | backend, embedding_worker | `openai` |
+| `RABBITMQ_URL`, `BACKEND_URL` | local runs only | Use `localhost`; compose sets the Docker-internal URLs itself |
 
 ---
 

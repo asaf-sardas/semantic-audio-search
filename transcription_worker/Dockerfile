@@ -4,6 +4,7 @@ RUN apt-get update && apt-get install -y ffmpeg && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /uvx /bin/
 
+ENV PYTHONUNBUFFERED=1
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -15,6 +16,10 @@ WORKDIR /usr/local/app
 COPY pyproject.toml uv.lock .python-version ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-install-project
+
+# Bake the Whisper model into the image instead of downloading it on every container start.
+ENV XDG_CACHE_HOME=/opt/cache
+RUN python -c "import whisper; whisper.load_model('base')"
 
 COPY . .
 
