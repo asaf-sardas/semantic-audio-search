@@ -9,9 +9,9 @@ Search inside long-form media using natural language. Submit a YouTube URL, proc
 ## Current Architecture
 
 ```
-Client -> FastAPI backend -> RabbitMQ -> transcription_worker -> embedding_queue -> embedding_worker
-                      |
-                      +-> PostgreSQL (content metadata, users, history)
+React frontend -> FastAPI backend -> RabbitMQ -> transcription_worker -> embedding_queue -> embedding_worker
+                         |
+                         +-> PostgreSQL + pgvector (content metadata, users, history, embeddings)
 ```
 
 ### What is implemented now
@@ -23,7 +23,8 @@ Client -> FastAPI backend -> RabbitMQ -> transcription_worker -> embedding_queue
 - Workers report progress via the backend's internal status endpoint; any error marks the content `failed`
 - Semantic search: pgvector cosine similarity over the content's chunks, returns timestamps and transcript text; drops low scores and merges overlapping chunks
 - Live processing status over Server-Sent Events (`/content/{id}/events`)
-- Automated tests for all three services, plus a search-quality suite with real embeddings
+- Demo web frontend: process a video with live status, ask questions, jump to the moment in an embedded player, accounts and search history
+- Automated tests for all services and the frontend, plus a search-quality suite with real embeddings
 
 ---
 
@@ -31,6 +32,7 @@ Client -> FastAPI backend -> RabbitMQ -> transcription_worker -> embedding_queue
 
 | Layer | Technology |
 |---|---|
+| Frontend | React, TypeScript, Vite (served by nginx in Docker) |
 | Backend API | FastAPI, SQLAlchemy, Pydantic |
 | Message Broker | RabbitMQ |
 | Transcription | OpenAI Whisper, yt-dlp, ffmpeg |
@@ -122,9 +124,12 @@ There is **one** env file: copy `.env.example` to `.env` in the project root and
 docker compose up --build
 ```
 
+Then open **http://localhost:3000**.
+
 Services currently defined in `docker-compose.yml`:
 
-- `backend` on `http://localhost:8000`
+- `frontend` on `http://localhost:3000` (nginx; proxies `/api` to the backend)
+- `backend` on `http://localhost:8000` (API docs at `/docs`)
 - `transcription_worker`
 - `embedding_worker`
 - `rabbitmq` and management UI on `http://localhost:15672`
@@ -163,6 +168,25 @@ uv sync
 uv run python main.py
 ```
 
+### Frontend
+
+Needs Node 22+. Start the backend first (e.g. `docker compose up backend`); the dev server proxies `/api` to `http://localhost:8000`.
+
+```bash
+cd frontend
+npm install
+npm run dev        # http://localhost:5173
+```
+
+What the demo covers:
+
+- **Open a video:** paste a YouTube link. Already processed videos open straight into search; new ones show live processing steps (Queued → Downloading audio → Transcribing → Indexing → Ready) over SSE, and a Retry button if processing fails.
+- **Ask questions:** results show the time range, a relevance bar and the transcript text. Clicking a time range plays the embedded YouTube player from that moment.
+- **Accounts and history:** register or log in to save searches. The History page lists them with their video, reopens a result at its timestamp, and deletes one or all.
+- **Links:** `/?v=<video id>&t=<seconds>` opens a processed video at a moment.
+
+The demo's login is not real authentication: the backend has no tokens yet, so the browser keeps the logged-in user's id and sends it with history requests.
+
 ### Managing dependencies
 
 ```bash
@@ -187,7 +211,8 @@ uv run pytest
 - **Docker must be running.** The backend and embedding worker tests start a throwaway Postgres + pgvector container. They never touch the database in `.env`.
 - RabbitMQ, YouTube and OpenAI are replaced with fakes, so the default run is fast, free and offline apart from Docker.
 - **Search quality suite** (backend): `uv run pytest -m semantic -s`. It embeds a realistic talk transcript (`backend/tests/fixtures/`) with the real OpenAI model, asks paraphrased and off-topic questions through `/search`, and checks the hit rates. It prints a report per question, needs `OPENAI_API_KEY`, and costs a fraction of a cent.
-- **CI:** `.github/workflows/tests.yml` runs all three suites on every push and pull request. The search-quality job runs only if the repository has an `OPENAI_API_KEY` secret.
+- **Frontend:** `cd frontend && npm test` (Vitest + React Testing Library, no backend needed). `npm run build` also type-checks.
+- **CI:** `.github/workflows/tests.yml` runs all suites, including the frontend's lint, build and tests, on every push and pull request. The search-quality job runs only if the repository has an `OPENAI_API_KEY` secret.
 
 ---
 
@@ -220,6 +245,10 @@ semantic-audio-search/
 │   └── main.py
 ├── embedding_worker/
 │   └── main.py
+├── frontend/
+│   ├── src/ (pages/, components/, hooks/, api.ts)
+│   ├── nginx.conf
+│   └── Dockerfile
 ├── docker-compose.yml
 └── .env.example
 ```
