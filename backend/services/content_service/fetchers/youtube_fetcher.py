@@ -1,5 +1,6 @@
 import yt_dlp
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from models.content import SourceType
 from schemas.content_schema import ContentPreviewResponse
@@ -24,3 +25,5 @@ class YoutubeFetcher(BaseContentFetcher):
                 return ContentPreviewResponse(source_type=SourceType.YOUTUBE, **video_metadata.model_dump(by_alias=False))
         except yt_dlp.utils.DownloadError as e:
             raise HTTPException(status_code=400, detail=f"Failed to fetch video data. Check URL validity. Error: {str(e)}")
+        except ValidationError as e:
+            raise HTTPException(status_code=502, detail=f"Unexpected video metadata from YouTube: {e.errors()[0]['loc']}")
